@@ -16,8 +16,8 @@ android {
         applicationId = "com.corridaparticular.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.6.1"
     }
 
     // Assinatura oficial do app. A chave NÃO fica no repositório:

@@ -118,17 +118,22 @@ internal fun TelaConfig(onVoltar: () -> Unit) {
     var cidadePix by remember { mutableStateOf(cfg.cidadePix) }
     var pix by remember { mutableStateOf(cfg.pix) }
     var chave by remember { mutableStateOf(cfg.chaveTomTom) }
+    var editarChave by remember { mutableStateOf(false) }
     var lembrete by remember { mutableStateOf(cfg.lembreteMin.toString()) }
     var testando by remember { mutableStateOf(false) }
 
     fun salvar() {
-        Repo.salvarConfig(
-            cfg.copy(
+        val ajustes = cfg.copy(
                 nome = nome.trim(), telefone = fone.trim(), veiculo = veiculo.trim(), placa = placa.trim(),
                 pix = pix.trim(), cidadePix = cidadePix.trim(), chaveTomTom = chave.trim(),
                 lembreteMin = lembrete.trim().toIntOrNull()?.coerceIn(0, 24 * 60) ?: 30,
-            )
         )
+        try {
+            Repo.salvarConfig(ajustes)
+        } catch (_: java.io.IOException) {
+            ctx.toast("Não foi possível salvar. Verifique o espaço disponível.")
+            return
+        }
         Lembrete.reagendarTodas(ctx)
         ctx.toast("Configurações salvas")
         onVoltar()
@@ -154,10 +159,18 @@ internal fun TelaConfig(onVoltar: () -> Unit) {
         Secao("Rotas e trânsito · TomTom") {
             Text(
                 "Para buscar endereços e calcular a rota com previsão de trânsito, crie uma chave gratuita no site da TomTom " +
-                    "(menu “API Keys” depois do cadastro) e cole abaixo.",
+                    "(menu “API Keys” depois do cadastro) e toque em Adicionar chave.",
                 style = Oficina.tipos.bodySm, color = Oficina.cores.muted,
             )
-            CampoTexto("Chave da API TomTom", chave, { chave = it })
+            if (editarChave) {
+                CampoTexto("Chave da API TomTom", chave, { chave = it.trim() }, teclado = KeyboardType.Password,
+                    ajuda = "Salva só neste aparelho. A chave fica fora dos backups.")
+                BotaoTexto("Cancelar edição", { chave = cfg.chaveTomTom; editarChave = false })
+            } else {
+                BotaoSecundario(if (chave.isBlank()) "Adicionar chave" else "Alterar chave", {
+                    editarChave = true
+                }, Modifier.fillMaxWidth())
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BotaoAcao("Criar chave", Icons.Filled.OpenInBrowser, {
                     ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.tomtom.com/")))
@@ -315,7 +328,7 @@ internal fun TelaBackup(onVoltar: () -> Unit) {
             LinhaInfo("Corridas (agenda + histórico)", corridas.size.toString())
         }
         Secao("Fazer backup") {
-            Text("Gera um arquivo com clientes, endereços, corridas, tarifas e configurações.", style = Oficina.tipos.bodySm, color = c.muted)
+            Text("Gera um arquivo com clientes, endereços, corridas, tarifas e configurações. A chave TomTom fica no aparelho e não é substituída ao restaurar.", style = Oficina.tipos.bodySm, color = c.muted)
             BotaoAcao("Salvar arquivo no celular", Icons.Filled.SaveAlt, { salvarArquivo.launch(nomeArquivo()) }, Modifier.fillMaxWidth(), principal = true)
             BotaoAcao("Enviar por Drive ou WhatsApp", Icons.Filled.Share, {
                 val f = File(Compartilhar.pastaCompartilhar(ctx), nomeArquivo())

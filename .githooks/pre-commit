@@ -1,0 +1,15 @@
+#!/bin/sh
+# Verifica o índice sem exibir valores.
+set -eu
+if git ls-files | grep -Eiq '(^|/)([.]env([.].*)?|secrets[.]properties|local[.]properties|.*tomtom.*[.](key|txt|json|properties)|dados[.]json([.]tmp)?|backup_corridas_.*[.]json|.*[.](jks|keystore))$'; then
+    echo "Commit bloqueado: retire arquivos locais, backups e chaves da seleção." >&2
+    exit 1
+fi
+padrao='(tomtom[_ .-]*(api[_ .-]*)?(key|chave)|(api[_ .-]*)?(key|chave)[_ .-]*tomtom)[^[:alnum:]_]{0,6}[:=][^[:alnum:]_]{0,6}[a-z0-9_+-]{12,}|api[.]tomtom[.]com[^[:space:]]*[?&]key=[a-z0-9_+-]{12,}|<string[^>]*tomtom[^>]*>[a-z0-9_+-]{12,}'
+if git grep --cached -I -i -q -E "$padrao" -- .; then
+    echo "Commit bloqueado: possível chave TomTom. Use Mais > Configurações no celular." >&2
+    exit 1
+else
+    codigo=$?
+    [ "$codigo" = 1 ] || exit "$codigo"
+fi

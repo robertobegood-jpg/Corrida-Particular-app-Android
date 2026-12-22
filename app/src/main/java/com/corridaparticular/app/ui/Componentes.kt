@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -153,6 +155,7 @@ fun CampoTexto(
         singleLine = linhas == 1,
         minLines = linhas,
         keyboardOptions = KeyboardOptions(keyboardType = teclado),
+        visualTransformation = if (teclado == KeyboardType.Password) PasswordVisualTransformation() else VisualTransformation.None,
         prefix = if (prefixo != null) { { Text(prefixo) } } else null,
         suffix = if (sufixo != null) { { Text(sufixo) } } else null,
         supportingText = if (ajuda != null) { { Text(ajuda) } } else null,

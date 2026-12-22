@@ -85,7 +85,7 @@ Segue o sistema visual **Oficina**, o mesmo do app [Em Dia](https://github.com/r
 
 ### Primeiros passos
 1. **Mais › Tarifas:** ajuste os valores (os de fábrica são só exemplos).
-2. **Mais › Configurações:** preencha seus dados e cole sua chave gratuita da [TomTom](https://developer.tomtom.com/) (usada para buscar endereços e calcular rotas com trânsito).
+2. **Mais › Configurações:** preencha seus dados e toque em **Adicionar chave** e cole sua chave gratuita da [TomTom](https://developer.tomtom.com/) (usada para buscar endereços e calcular rotas com trânsito).
 3. Na primeira corrida, permita **Localização** e **Notificações**.
 4. Para o taxímetro não parar em segundo plano: *Configurações do Android › Apps › Corrida Particular › Bateria → Sem restrições*. Nos Xiaomi, ative também a *Inicialização automática*.
 
@@ -95,6 +95,9 @@ Segue o sistema visual **Oficina**, o mesmo do app [Em Dia](https://github.com/r
 
 - **Não há servidor nem cadastro.** Clientes, corridas e configurações ficam só no seu celular.
 - A localização é usada apenas pelo taxímetro, durante a corrida.
+- Desde a versão 1.6.1, a chave TomTom fica separada no aparelho. A restauração mantém a chave local. Em outro celular, cadastre a chave novamente.
+- Backups anteriores podem incluir a chave. Evite compartilhá-los. Os novos ainda contêm dados de clientes e configurações do Pix.
+- Para contribuir, ative a verificação antes de cada commit com `git config --local core.hooksPath .githooks`. Ela bloqueia arquivos locais e formatos comuns de chave TomTom no Git.
 - Os endereços digitados são enviados à TomTom, com a **sua** chave, só para busca e cálculo de rota.
 - Para checar atualizações, o app consulta a página de Releases deste repositório no GitHub (nenhum dado seu é enviado).
 - O backup é um arquivo `.json` que você salva ou envia para onde quiser.

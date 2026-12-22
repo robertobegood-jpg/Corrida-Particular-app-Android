@@ -1,17 +1,19 @@
 package com.corridaparticular.app.data
 
 import android.content.Context
+import android.util.AtomicFile
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
 /**
- * Armazena tudo em um único arquivo JSON dentro do app.
+ * A chave TomTom fica separada do JSON, fora do backup do Android.
  * O mesmo formato é usado no backup (exportar/importar).
  */
 object Repo {
     private var arquivo: File? = null
+    private var chaveLocal: AtomicFile? = null
 
     val clientes = MutableStateFlow<List<Cliente>>(emptyList())
     val corridas = MutableStateFlow<List<Corrida>>(emptyList())
@@ -22,7 +24,32 @@ object Repo {
         if (arquivo != null) return
         val f = File(ctx.filesDir, "dados.json")
         arquivo = f
-        if (f.exists()) runCatching { carregar(JSONObject(f.readText())) }
+        val local = AtomicFile(File(ctx.noBackupFilesDir, "tomtom.key"))
+        chaveLocal = local
+        val dados = if (f.exists()) runCatching { JSONObject(f.readText()) }.getOrNull() else null
+        val anterior = dados?.optJSONObject("config")
+        val antiga = anterior?.optString("chaveTomTom").orEmpty()
+        val chave = runCatching { local.readFully().toString(Charsets.UTF_8) }.getOrDefault(antiga)
+        config.value = config.value.copy(chaveTomTom = chave)
+        if (dados != null) runCatching {
+            carregar(dados)
+            if (anterior?.has("chaveTomTom") == true) {
+                gravarChave(chave)
+                salvar()
+            }
+        }
+    }
+
+    private fun gravarChave(chave: String) {
+        val local = checkNotNull(chaveLocal)
+        val saida = local.startWrite()
+        try {
+            saida.write(chave.toByteArray())
+            local.finishWrite(saida)
+        } catch (erro: Exception) {
+            local.failWrite(saida)
+            throw erro
+        }
     }
 
     // ---------- Clientes ----------
@@ -59,7 +86,11 @@ object Repo {
 
     // ---------- Ajustes ----------
     fun salvarTarifas(t: Tarifas) { tarifas.value = t; salvar() }
-    fun salvarConfig(c: Config) { config.value = c; salvar() }
+    fun salvarConfig(c: Config) {
+        if (config.value.chaveTomTom != c.chaveTomTom) gravarChave(c.chaveTomTom)
+        config.value = c
+        salvar()
+    }
 
     // ---------- Backup ----------
     fun exportarJson(): String = JSONObject().apply {
@@ -82,7 +113,8 @@ object Repo {
     }
 
     private fun carregar(o: JSONObject) {
-        config.value = o.optJSONObject("config")?.let { Config.fromJson(it) } ?: Config()
+        val ajustes = o.optJSONObject("config")?.let { Config.fromJson(it) } ?: Config()
+        config.value = ajustes.copy(chaveTomTom = config.value.chaveTomTom)
         tarifas.value = o.optJSONObject("tarifas")?.let { Tarifas.fromJson(it) } ?: Tarifas()
         clientes.value = o.optJSONArray("clientes").lista { Cliente.fromJson(it) }.sortedBy { it.nome.lowercase() }
         corridas.value = o.optJSONArray("corridas").lista { Corrida.fromJson(it) }.sortedBy { it.dataHora }

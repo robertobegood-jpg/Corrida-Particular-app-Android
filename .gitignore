@@ -10,3 +10,16 @@ app/assinatura/
 keystore.properties
 *.jks
 *.keystore
+
+# Dados locais e chaves de acesso
+.kotlin/
+.env
+.env.*
+secrets.properties
+*tomtom*.properties
+*tomtom*.txt
+*tomtom*.key
+*tomtom*.json
+dados.json
+dados.json.tmp
+backup_corridas_*.json

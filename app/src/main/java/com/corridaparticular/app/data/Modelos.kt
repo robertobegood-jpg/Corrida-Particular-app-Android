@@ -238,7 +238,6 @@ data class Config(
         put("placa", placa)
         put("pix", pix)
         put("cidadePix", cidadePix)
-        put("chaveTomTom", chaveTomTom)
         put("lembreteMin", lembreteMin)
     }
 
@@ -250,7 +249,6 @@ data class Config(
             placa = o.optString("placa"),
             pix = o.optString("pix"),
             cidadePix = o.optString("cidadePix"),
-            chaveTomTom = o.optString("chaveTomTom"),
             lembreteMin = o.optInt("lembreteMin", 30),
         )
     }

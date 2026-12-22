@@ -28,6 +28,9 @@ import com.android.resources.Density
 import com.corridaparticular.app.DadosDeTeste.aeroporto
 import com.corridaparticular.app.DadosDeTeste.casa
 import com.corridaparticular.app.DadosDeTeste.shopping
+import com.corridaparticular.app.data.FormaPagamento
+import com.corridaparticular.app.data.Frete
+import com.corridaparticular.app.data.Repo
 import com.corridaparticular.app.ui.*
 import com.corridaparticular.app.ui.theme.CorridaTheme
 import com.corridaparticular.app.ui.theme.FontesOficina
@@ -110,6 +113,15 @@ class TelasTest {
     @Test fun taximetro_esperando() { DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(esperando = true); fatias("taximetro_esperando", 1500.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
     @Test fun taximetro_pausado() { DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(pausado = true); fatias("taximetro_pausado", 500.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
     @Test fun taximetro_fonte_grande() { fonteGrande(); DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(valor = 1234.56); fatias("taximetro_fonte_grande", 1000.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
+    @Test fun recibo_frete() {
+        DadosDeTeste.carregar()
+        DadosDeTeste.taxiFinalizado()
+        val pago = Repo.corridas.value.single().copy(frete = Frete("Caixa de livros", "Ana"))
+            .receber(FormaPagamento.PIX, 5.50)
+        Repo.corridas.value = listOf(pago)
+        fatias("recibo_frete", 1000.dp, escuro = false) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } }
+    }
+
     @Test fun taximetro_resumo() { DadosDeTeste.carregar(); DadosDeTeste.taxiFinalizado(); fatias("taximetro_resumo", 1500.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
 
     /** Faixa do taxímetro ligado aparece quando você está em outra aba. */

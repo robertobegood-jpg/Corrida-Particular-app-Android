@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.corridaparticular.app.data.Frete
 import com.corridaparticular.app.data.Cliente
 import com.corridaparticular.app.data.Corrida
 import com.corridaparticular.app.data.Endereco
@@ -34,6 +35,7 @@ data class TaxiPreparo(
     val paradas: List<Endereco> = emptyList(),
     val destino: Endereco = Endereco(),
     val agendadaId: String? = null,
+    val frete: Frete? = null,
 )
 
 data class Resultado(
@@ -60,10 +62,12 @@ class OrcamentoForm {
     var manual by mutableStateOf(false)
     var kmManual by mutableStateOf("")
     var minManual by mutableStateOf("")
+    var frete by mutableStateOf<Frete?>(null)
     var obs by mutableStateOf("")
     var resultado by mutableStateOf<Resultado?>(null)
 
     fun limpar() {
+        frete = null
         editandoId = null; criadoEm = null; clienteId = null; nome = ""; telefone = ""
         origem = Endereco(); paradas.clear(); destino = Endereco(); dataHora = null
         manual = false; kmManual = ""; minManual = ""; obs = ""; resultado = null
@@ -90,6 +94,7 @@ class OrcamentoForm {
         paradas.addAll(c.paradas)
         destino = c.destino
         dataHora = c.dataHora
+        frete = c.frete
         obs = c.obs
         if (c.distanciaKm > 0 || c.valor > 0) {
             resultado = Resultado(
@@ -118,6 +123,7 @@ class OrcamentoForm {
             bandeira2 = r.bandeira2,
             status = status,
             tipo = Corrida.TIPO_ESTIMATIVA,
+            frete = frete,
             obs = obs,
             criadoEm = criadoEm ?: System.currentTimeMillis(),
         )

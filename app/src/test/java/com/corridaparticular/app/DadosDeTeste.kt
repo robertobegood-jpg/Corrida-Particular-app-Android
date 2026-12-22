@@ -75,5 +75,7 @@ object DadosDeTeste {
             clienteId = "c1", clienteNome = clientes[0].nome, origem = casa, destino = aeroporto,
             msEsperaTotal = 8 * 60_000L, msEsperaCobradaFechada = 3 * 60_000L,
         )
+        Repo.config.value = Config(nome = "Motorista", pix = "teste@example.com", cidadePix = "São Paulo")
+        Repo.corridas.value = listOf(TaximetroState.dados.value.paraCobranca(Repo.tarifas.value, null))
     }
 }

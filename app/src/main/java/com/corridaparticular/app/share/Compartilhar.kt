@@ -38,8 +38,15 @@ object Compartilhar {
 
     // ---------------- Texto ----------------
 
+    private fun titulo(c: Corrida, tipo: TipoDoc) = if (c.frete == null) tipo.titulo else
+        tipo.titulo.replace("corrida agendada", "frete agendado").replace("corrida", "frete")
+
     fun texto(c: Corrida, tipo: TipoDoc, cfg: Config = Repo.config.value): String = buildString {
-        appendLine("*${tipo.titulo}* 🚗")
+        appendLine("*${titulo(c, tipo)}* " + if (c.frete == null) "🚗" else "📦")
+        c.frete?.let {
+            if (it.descricao.isNotBlank()) appendLine("Encomenda: ${it.descricao}")
+            if (it.destinatario.isNotBlank()) appendLine("Recebedor: ${it.destinatario}")
+        }
         if (c.clienteNome.isNotBlank()) appendLine("Cliente: ${c.clienteNome}")
         appendLine("Data: ${c.dataHora.dataHoraTexto()}")
         appendLine()
@@ -56,6 +63,10 @@ object Compartilhar {
         appendLine()
         val rotulo = if (tipo == TipoDoc.RECIBO) "Valor" else "Valor estimado"
         appendLine("💰 *$rotulo: ${c.valor.reais()}*")
+        if (tipo == TipoDoc.RECIBO) {
+            if (c.gorjeta > 0) appendLine("Gorjeta: ${c.gorjeta.reais()}")
+            c.pagamento?.let { appendLine("*Total recebido: ${c.total.reais()} · ${it.titulo}*") }
+        }
         if (tipo == TipoDoc.RECIBO && c.valorEspera > 0) {
             appendLine("Inclui espera de ${minutosTexto(c.minutosEspera)}: ${c.valorEspera.reais()}")
         }
@@ -64,7 +75,7 @@ object Compartilhar {
             appendLine("⏳ Espera: ${t.esperaGratisMin} min grátis no embarque e em cada parada; depois ${t.esperaPorMinuto.reais()}/min.")
             appendLine("_Previsão com base no trânsito do horário. O valor final pode variar conforme o percurso real._")
         }
-        if (cfg.pix.isNotBlank()) appendLine("Pix: ${cfg.pix}")
+        if (cfg.pix.isNotBlank() && c.pagamento == null) appendLine("Pix: ${cfg.pix}")
         if (c.obs.isNotBlank()) { appendLine(); appendLine("Obs.: ${c.obs}") }
         val assinatura = listOf(cfg.nome, cfg.telefone).filter { it.isNotBlank() }.joinToString(" • ")
         if (assinatura.isNotBlank()) { appendLine(); append(assinatura) }
@@ -90,7 +101,7 @@ object Compartilhar {
             ctx.toast("Não foi possível gerar o PDF: ${e.message}")
             return
         }
-        compartilharArquivo(ctx, arquivo, "application/pdf", c.telefone, tipo.titulo)
+        compartilharArquivo(ctx, arquivo, "application/pdf", c.telefone, titulo(c, tipo))
     }
 
     fun compartilharArquivo(ctx: Context, arquivo: File, mime: String, telefone: String = "", titulo: String = "Enviar") {
@@ -118,8 +129,8 @@ object Compartilhar {
         val cfg = Repo.config.value
         val t = Repo.tarifas.value
         val doc = PdfDocument()
-        val pagina = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
-        val cv = pagina.canvas
+        var pagina = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        var cv = pagina.canvas
         val azul = Color.rgb(31, 58, 95)
         val amarelo = Color.rgb(242, 183, 5)
         val cinza = Color.rgb(110, 110, 110)
@@ -140,13 +151,23 @@ object Compartilhar {
         val sub = listOf(cfg.telefone, listOf(cfg.veiculo, cfg.placa).filter { it.isNotBlank() }.joinToString(" - "))
             .filter { it.isNotBlank() }.joinToString("   •   ")
         if (sub.isNotBlank()) cv.drawText(sub, margem, 78f, paint(12f, Color.WHITE))
-        cv.drawText(tipo.titulo.uppercase(), margem, 150f, paint(18f, azul, true))
+        cv.drawText(titulo(c, tipo).uppercase(), margem, 150f, paint(18f, azul, true))
         cv.drawText("Emitido em ${System.currentTimeMillis().dataHoraTexto()}", margem, 168f, paint(10f, cinza))
 
         var y = 200f
 
+        fun reservar(altura: Float) {
+            if (y + altura <= 765f) return
+            val numero = pagina.info.pageNumber + 1
+            doc.finishPage(pagina)
+            pagina = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, numero).create())
+            cv = pagina.canvas
+            y = 48f
+        }
+
         fun linha(rotulo: String, valor: String) {
             if (valor.isBlank()) return
+            reservar(34f)
             cv.drawText(rotulo, margem, y, paint(10f, cinza, true))
             y += 15f
             val p = paint(12.5f)
@@ -158,6 +179,7 @@ object Compartilhar {
                     val espaco = resto.substring(0, n).lastIndexOf(' ')
                     if (espaco > 0) corte = espaco
                 }
+                reservar(17f)
                 cv.drawText(resto.substring(0, corte).trim(), margem, y, p)
                 resto = resto.substring(corte).trimStart()
                 y += 17f
@@ -166,16 +188,22 @@ object Compartilhar {
         }
 
         linha("CLIENTE", c.clienteNome)
-        linha(if (tipo == TipoDoc.RECIBO) "DATA DA CORRIDA" else "DATA / HORA PREVISTA", c.dataHora.dataHoraTexto())
+        c.frete?.let {
+            linha("ENCOMENDA", it.descricao)
+            linha("RECEBEDOR", it.destinatario)
+        }
+        linha(if (tipo == TipoDoc.RECIBO) "DATA DO SERVIÇO" else "DATA / HORA PREVISTA", c.dataHora.dataHoraTexto())
         linha("ORIGEM", c.origem.texto)
         c.paradas.forEachIndexed { i, p -> linha("PARADA ${i + 1}", p.texto) }
         linha("DESTINO", c.destino.texto)
 
+        reservar(70f)
         cv.drawLine(margem, y, 595f - margem, y, paint(1f, Color.LTGRAY))
         y += 24f
 
         // Resumo
         fun resumo(rotulo: String, valor: String) {
+            reservar(20f)
             cv.drawText(rotulo, margem, y, paint(12f, cinza))
             val pv = paint(12f, Color.BLACK, true)
             cv.drawText(valor, 595f - margem - pv.measureText(valor), y, pv)
@@ -185,7 +213,7 @@ object Compartilhar {
         if (c.minutos > 0) resumo(if (tipo == TipoDoc.RECIBO) "Duração" else "Tempo previsto (com trânsito)", minutosTexto(c.minutos))
         if (tipo != TipoDoc.RECIBO && c.minutosAtraso >= 1) resumo("Atraso estimado por trânsito", minutosTexto(c.minutosAtraso))
         if (c.minutosParado >= 1) resumo("Tempo parado", minutosTexto(c.minutosParado))
-        if (tipo == TipoDoc.RECIBO && c.minutosEspera >= 1) resumo("Espera do passageiro", minutosTexto(c.minutosEspera))
+        if (tipo == TipoDoc.RECIBO && c.minutosEspera >= 1) resumo("Espera", minutosTexto(c.minutosEspera))
         if (tipo == TipoDoc.RECIBO && c.valorEspera > 0) resumo("Valor da espera (incluído)", c.valorEspera.reais())
         if (tipo != TipoDoc.RECIBO && c.distanciaKm > 0) {
             val d = Calculo.estimativa(t, c.distanciaKm, c.minutos, c.bandeira2)
@@ -198,14 +226,23 @@ object Compartilhar {
             }
         } else if (c.bandeira2) resumo("Tarifa", "Bandeira 2")
 
+        reservar(180f)
+        if (tipo == TipoDoc.RECIBO) {
+            if (c.gorjeta > 0) {
+                resumo(c.servico, c.valor.reais())
+                resumo("Gorjeta", c.gorjeta.reais())
+            }
+            c.pagamento?.let { resumo("Pagamento", it.titulo) }
+        }
+
         // Valor em destaque
         y += 12f
         cv.drawRoundRect(RectF(margem, y, 595f - margem, y + 70f), 12f, 12f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 244, 204) })
-        cv.drawText(if (tipo == TipoDoc.RECIBO) "VALOR DA CORRIDA" else "VALOR ESTIMADO", margem + 18f, y + 28f, paint(11f, cinza, true))
-        cv.drawText(c.valor.reais(), margem + 18f, y + 58f, paint(26f, azul, true))
+        cv.drawText(if (tipo == TipoDoc.RECIBO) "VALOR TOTAL" else "VALOR ESTIMADO", margem + 18f, y + 28f, paint(11f, cinza, true))
+        cv.drawText(c.total.reais(), margem + 18f, y + 58f, paint(26f, azul, true))
         y += 95f
 
-        if (cfg.pix.isNotBlank()) { cv.drawText("Pagamento via Pix: ${cfg.pix}", margem, y, paint(12f, Color.BLACK, true)); y += 22f }
+        if (cfg.pix.isNotBlank() && c.pagamento == null) { cv.drawText("Pagamento via Pix: ${cfg.pix}", margem, y, paint(12f, Color.BLACK, true)); y += 22f }
         if (c.obs.isNotBlank()) linha("OBSERVAÇÕES", c.obs)
 
         if (tipo != TipoDoc.RECIBO) {

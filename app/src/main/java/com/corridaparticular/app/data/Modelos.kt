@@ -68,6 +68,12 @@ data class Cliente(
     }
 }
 
+enum class FormaPagamento(val titulo: String) {
+    PIX("Pix"), DINHEIRO("Dinheiro"), DEBITO("Débito"), CREDITO("Crédito")
+}
+
+data class Frete(val descricao: String = "", val destinatario: String = "")
+
 data class Corrida(
     val id: String = novoId(),
     val clienteId: String? = null,
@@ -89,7 +95,22 @@ data class Corrida(
     val tipo: String = TIPO_ESTIMATIVA,
     val obs: String = "",
     val criadoEm: Long = System.currentTimeMillis(),
+    val frete: Frete? = null,
+    val pagamento: FormaPagamento? = null,
+    val gorjeta: Double = 0.0,
+    // Registros anteriores à tela de pagamento continuam contabilizados.
+    val pendente: Boolean = false,
 ) {
+    val total: Double get() = Calculo.arred(valor + gorjeta)
+    val servico: String get() = if (frete == null) "Corrida" else "Frete"
+
+    fun concluir() = copy(status = STATUS_CONCLUIDA, pendente = true, pagamento = null, gorjeta = 0.0)
+
+    fun receber(forma: FormaPagamento, extra: Double): Corrida {
+        require(pendente && extra.isFinite() && extra >= 0)
+        return copy(pagamento = forma, gorjeta = Calculo.arred(extra), pendente = false)
+    }
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
         put("clienteId", clienteId ?: "")
@@ -111,6 +132,10 @@ data class Corrida(
         put("tipo", tipo)
         put("obs", obs)
         put("criadoEm", criadoEm)
+        frete?.let { put("frete", JSONObject().put("descricao", it.descricao).put("destinatario", it.destinatario)) }
+        pagamento?.let { put("pagamento", it.name) }
+        put("gorjeta", gorjeta)
+        put("pendente", pendente)
     }
 
     companion object {
@@ -140,6 +165,10 @@ data class Corrida(
             status = o.optString("status", STATUS_AGENDADA),
             tipo = o.optString("tipo", TIPO_ESTIMATIVA),
             obs = o.optString("obs"),
+            frete = o.optJSONObject("frete")?.let { Frete(it.optString("descricao"), it.optString("destinatario")) },
+            pagamento = FormaPagamento.entries.find { it.name == o.optString("pagamento") },
+            gorjeta = o.optDouble("gorjeta", 0.0),
+            pendente = o.optBoolean("pendente", false),
             criadoEm = o.optLong("criadoEm", System.currentTimeMillis()),
         )
     }
@@ -198,6 +227,7 @@ data class Config(
     val veiculo: String = "",
     val placa: String = "",
     val pix: String = "",
+    val cidadePix: String = "",
     val chaveTomTom: String = "",
     val lembreteMin: Int = 30,
 ) {
@@ -207,6 +237,7 @@ data class Config(
         put("veiculo", veiculo)
         put("placa", placa)
         put("pix", pix)
+        put("cidadePix", cidadePix)
         put("chaveTomTom", chaveTomTom)
         put("lembreteMin", lembreteMin)
     }
@@ -218,6 +249,7 @@ data class Config(
             veiculo = o.optString("veiculo"),
             placa = o.optString("placa"),
             pix = o.optString("pix"),
+            cidadePix = o.optString("cidadePix"),
             chaveTomTom = o.optString("chaveTomTom"),
             lembreteMin = o.optInt("lembreteMin", 30),
         )

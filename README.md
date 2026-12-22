@@ -33,7 +33,17 @@
 - Bandeira 1 e 2 (horário noturno e domingo configuráveis), pausar e retomar.
 - **Aguardando passageiro:** tempo grátis no embarque ou numa parada e, depois, cobrança por minuto somada automaticamente.
 - Continua rodando ao trocar de aba, com a tela bloqueada ou em outro app. O valor fica visível na notificação.
-- Ao finalizar, salva no histórico e envia o recibo pelo WhatsApp (texto ou PDF).
+- Ao finalizar, abre a tela de pagamento e salva o serviço no histórico.
+
+### Pagamento e recibo
+- Em **Mais → Configurações**, informe nome, cidade e chave Pix do motorista. Para celular, inclua +55 e DDD.
+- Escolha Pix, dinheiro, débito ou crédito. A gorjeta opcional entra no total do QR Code e do Pix Copia e Cola.
+- Confira o recebimento no banco ou na maquininha antes de confirmar. O app registra o pagamento manualmente.
+- Use **Receber depois** para deixar a cobrança em aberto. Em **Agenda → Histórico**, toque em **⋯ → Receber pagamento**. As pendências ficam fora dos ganhos.
+- Compartilhe o recibo em texto ou PDF pelo WhatsApp após confirmar ou pelo histórico.
+
+### Encomendas
+- Escolha **Frete** no taxímetro ou orçamento. Informe a encomenda e quem recebe. O frete usa as mesmas tarifas da corrida e pode ser agendado.
 
 ### 🧮 Orçamento
 - Cliente cadastrado (origem já preenchida) ou corrida avulsa.

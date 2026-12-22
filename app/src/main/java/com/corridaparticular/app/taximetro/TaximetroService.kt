@@ -23,6 +23,9 @@ import com.corridaparticular.app.App
 import com.corridaparticular.app.MainActivity
 import com.corridaparticular.app.R
 import com.corridaparticular.app.data.Calculo
+import com.corridaparticular.app.agenda.Lembrete
+import com.corridaparticular.app.data.Corrida
+import com.corridaparticular.app.data.Frete
 import com.corridaparticular.app.data.Endereco
 import com.corridaparticular.app.data.Repo
 import com.corridaparticular.app.data.Tarifas
@@ -62,12 +65,29 @@ data class TaxiDados(
     val paradas: List<Endereco> = emptyList(),
     val destino: Endereco = Endereco(),
     val agendadaId: String? = null,
+    val frete: Frete? = null,
     // Espera do passageiro (embarque ou paradas)
     val esperando: Boolean = false,
     val msEsperaSessao: Long = 0L,          // espera em andamento
     val msEsperaTotal: Long = 0L,           // toda a espera da corrida, inclusive a parte grátis
     val msEsperaCobradaFechada: Long = 0L,  // parte cobrável das esperas já encerradas
 ) {
+    val corridaId: String get() = agendadaId ?: "taxi_$inicio"
+
+    fun paraCobranca(t: Tarifas, agendada: Corrida?): Corrida {
+        val base = agendada ?: Corrida(id = corridaId)
+        return base.copy(
+            clienteId = clienteId, clienteNome = clienteNome.ifBlank { "Cliente avulso" },
+            telefone = telefone, frete = frete, origem = origem,
+            paradas = paradas, destino = destino.takeIf { it.texto.isNotBlank() } ?: base.destino,
+            dataHora = inicio, distanciaKm = km, minutos = msTotal / 60_000.0,
+            minutosAtraso = 0.0, minutosParado = msParado / 60_000.0,
+            minutosEspera = msEsperaTotal / 60_000.0,
+            valorEspera = Calculo.valorEspera(t, msEsperaCobradaFechada),
+            valor = valor, bandeira2 = bandeira2, tipo = Corrida.TIPO_TAXIMETRO,
+        ).concluir()
+    }
+
     val km: Double get() = metros / 1000.0
 
     fun msEsperaCobrada(t: Tarifas): Long = msEsperaCobradaFechada + Calculo.msCobravel(t, msEsperaSessao)
@@ -294,6 +314,7 @@ class TaximetroService : Service(), LocationListener {
     override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
 
     private fun finalizar() {
+        if (!TaximetroState.dados.value.ativo) return
         pararTudo()
         val t = Repo.tarifas.value
         TaximetroState.dados.update {
@@ -301,6 +322,8 @@ class TaximetroService : Service(), LocationListener {
                 .copy(ativo = false, pausado = false, finalizado = true, fim = System.currentTimeMillis())
                 .recalcular(t)
         }
+        val d = TaximetroState.dados.value
+        Lembrete.salvar(this, d.paraCobranca(t, Repo.corrida(d.agendadaId)))
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

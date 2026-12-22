@@ -37,6 +37,12 @@ fun TelaAgenda(state: AppState, historicoInicial: Boolean = false) {
     val c = Oficina.cores
     val corridas by Repo.corridas.collectAsState()
     var historico by remember { mutableStateOf(historicoInicial) }
+    var cobrancaId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val cobranca = corridas.find { it.id == cobrancaId }
+    if (cobranca != null) {
+        TelaPagamento(cobranca, "Voltar ao histórico") { cobrancaId = null }
+        return
+    }
     val agora = System.currentTimeMillis()
 
     val proximas = corridas.filter { it.status == Corrida.STATUS_AGENDADA }.sortedBy { it.dataHora }
@@ -90,7 +96,10 @@ fun TelaAgenda(state: AppState, historicoInicial: Boolean = false) {
                     }
                 }
                 item(key = corrida.id) {
-                    LinhaCorrida(corrida, state, atrasada = !historico && corrida.dataHora < agora)
+                    LinhaCorrida(corrida, state, atrasada = !historico && corrida.dataHora < agora) {
+                        historico = true
+                        cobrancaId = corrida.id
+                    }
                     Linha()
                 }
             }
@@ -101,20 +110,20 @@ fun TelaAgenda(state: AppState, historicoInicial: Boolean = false) {
 @Composable
 private fun ResumoGanhos(historico: List<Corrida>, agora: Long) {
     val c = Oficina.cores
-    val concluidas = historico.filter { it.status == Corrida.STATUS_CONCLUIDA }
+    val concluidas = historico.filter { it.status == Corrida.STATUS_CONCLUIDA && !it.pendente }
     val hoje = concluidas.filter { it.dataHora >= inicioDoDia(agora) }
     val mes = concluidas.filter { it.dataHora >= inicioDoMes(agora) }
     Moldura(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
         Row {
             Column(Modifier.weight(1f)) {
                 Hud("Hoje")
-                Text(hoje.sumOf { it.valor }.reais(), style = Oficina.tipos.heading, color = c.inkStrong, maxLines = 1)
+                Text(hoje.sumOf { it.total }.reais(), style = Oficina.tipos.heading, color = c.inkStrong, maxLines = 1)
                 Text("${hoje.size} corrida(s)", style = Oficina.tipos.bodySm, color = c.muted)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Hud("Este mês")
-                Text(mes.sumOf { it.valor }.reais(), style = Oficina.tipos.heading, color = c.inkStrong, maxLines = 1)
+                Text(mes.sumOf { it.total }.reais(), style = Oficina.tipos.heading, color = c.inkStrong, maxLines = 1)
                 Text("${mes.size} corrida(s) · ${mes.sumOf { it.distanciaKm }.kmTexto().replace(' ', '\u00A0')}", style = Oficina.tipos.bodySm, color = c.muted)
             }
         }
@@ -122,7 +131,7 @@ private fun ResumoGanhos(historico: List<Corrida>, agora: Long) {
 }
 
 @Composable
-private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean) {
+private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean, cobrar: () -> Unit) {
     val ctx = LocalContext.current
     val c = Oficina.cores
     var menu by remember { mutableStateOf(false) }
@@ -153,7 +162,7 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean) {
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Hud(status, cor = corStatus, modifier = Modifier.weight(1f))
-                    Text(corrida.valor.reais(), style = Oficina.tipos.body, color = c.ink)
+                    Text(corrida.total.reais(), style = Oficina.tipos.body, color = c.ink)
                 }
             }
             Box {
@@ -166,11 +175,14 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean) {
                         if (!taxiAtivo) {
                             ItemMenuCorrida("Iniciar taxímetro") {
                                 state.abrirTaximetro(
-                                    TaxiPreparo(corrida.clienteId, corrida.clienteNome, corrida.telefone, corrida.origem, corrida.paradas, corrida.destino, corrida.id)
+                                    TaxiPreparo(corrida.clienteId, corrida.clienteNome, corrida.telefone, corrida.origem, corrida.paradas, corrida.destino, corrida.id, corrida.frete)
                                 )
                             }
                         }
-                        ItemMenuCorrida("Marcar como concluída") { Lembrete.salvar(ctx, corrida.copy(status = Corrida.STATUS_CONCLUIDA)) }
+                        ItemMenuCorrida("Concluir e receber") {
+                            Lembrete.salvar(ctx, corrida.concluir())
+                            cobrar()
+                        }
                         ItemMenuCorrida("Editar") { state.editarCorrida(corrida) }
                         ItemMenuCorrida("Confirmação por texto") {
                             Compartilhar.whatsappTexto(ctx, corrida.telefone, Compartilhar.texto(corrida, TipoDoc.CONFIRMACAO))
@@ -178,10 +190,14 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean) {
                         ItemMenuCorrida("Confirmação em PDF") { Compartilhar.whatsappPdf(ctx, corrida, TipoDoc.CONFIRMACAO) }
                         ItemMenuCorrida("Cancelar corrida", c.danger) { cancelar = true }
                     } else {
-                        ItemMenuCorrida("Recibo por texto") {
-                            Compartilhar.whatsappTexto(ctx, corrida.telefone, Compartilhar.texto(corrida, TipoDoc.RECIBO))
+                        if (corrida.pendente) {
+                            ItemMenuCorrida("Receber pagamento") { cobrar() }
+                        } else if (corrida.status == Corrida.STATUS_CONCLUIDA) {
+                            ItemMenuCorrida("Recibo por texto") {
+                                Compartilhar.whatsappTexto(ctx, corrida.telefone, Compartilhar.texto(corrida, TipoDoc.RECIBO))
+                            }
+                            ItemMenuCorrida("Recibo em PDF") { Compartilhar.whatsappPdf(ctx, corrida, TipoDoc.RECIBO) }
                         }
-                        ItemMenuCorrida("Recibo em PDF") { Compartilhar.whatsappPdf(ctx, corrida, TipoDoc.RECIBO) }
                         ItemMenuCorrida("Repetir esta corrida") {
                             state.editarCorrida(corrida)
                             state.form.editandoId = null
@@ -197,6 +213,14 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean) {
         }
 
         Column(Modifier.padding(start = 20.dp, end = 12.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (corrida.pendente) Text("Pagamento pendente", color = c.ambarInk, style = Oficina.tipos.body)
+            corrida.pagamento?.let {
+                Trecho("Recebido", it.titulo + if (corrida.gorjeta > 0) " · Gorjeta ${corrida.gorjeta.reais()}" else "")
+            }
+            corrida.frete?.let {
+                Trecho("Frete", it.descricao.ifBlank { "Encomenda" })
+                Trecho("Recebedor", it.destinatario)
+            }
             Trecho("De", corrida.origem.texto)
             corrida.paradas.forEachIndexed { i, p -> Trecho("Parada${if (corrida.paradas.size > 1) " ${i + 1}" else ""}", p.texto) }
             Trecho("Para", corrida.destino.texto)

@@ -72,6 +72,27 @@ object Pix {
         return crc.toString(16).uppercase(Locale.ROOT).padStart(4, '0')
     }
 
+    /** Nunca usa os dados de doação para uma cobrança do motorista. */
+    fun cobranca(cfg: com.corridaparticular.app.data.Config, total: Double): String? {
+        if (!total.isFinite() || total !in 0.01..9999999999.99 ||
+            limpar(cfg.nome, 25).isBlank() || limpar(cfg.cidadePix, 15).isBlank()) return null
+        val entrada = cfg.pix.trim()
+        val chave = when {
+            entrada.matches(Regex("[^@ ]+@[^@ ]+[.][^@ ]+")) -> entrada.lowercase(Locale.ROOT)
+            entrada.matches(Regex("[a-fA-F0-9]{8}(-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}")) -> entrada.lowercase(Locale.ROOT)
+            entrada.matches(Regex("[+]55[0-9 ()-]+")) -> {
+                val numero = entrada.filter { it.isDigit() }
+                if (numero.length !in 12..13) return null
+                "+$numero"
+            }
+            entrada.matches(Regex("[0-9./ -]+")) -> entrada.filter { it.isDigit() }
+                .takeIf { it.length == 11 || it.length == 14 } ?: return null
+            else -> return null
+        }
+        if (chave.length > 77 || chave.any { it.code !in 33..126 }) return null
+        return copiaECola(chave, cfg.nome, cfg.cidadePix, total)
+    }
+
     fun qrCode(conteudo: String, tamanho: Int = 720): Bitmap {
         val dicas = mapOf(
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,

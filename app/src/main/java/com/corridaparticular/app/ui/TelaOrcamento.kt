@@ -124,6 +124,7 @@ fun TelaOrcamento(state: AppState) {
         eyebrow = "02/Orçamento",
         acoes = { BotaoTexto("Limpar", { limpar = true }, cor = c.muted) },
     ) {
+        TipoServico(form.frete) { form.frete = it }
         Secao("Cliente") {
             SeletorCliente(form.clienteId) { cli -> form.aplicarCliente(cli); if (cli == null) { form.nome = ""; form.telefone = "" }; mudou() }
             if (cliente == null) {
@@ -306,6 +307,7 @@ private fun CardResultado(state: AppState, r: Resultado, onAgendar: () -> Unit) 
                     paradas = form.paradas.filter { it.texto.isNotBlank() || it.temCoord },
                     destino = form.destino,
                     agendadaId = form.editandoId,
+                    frete = form.frete,
                 )
             )
             form.limpar()

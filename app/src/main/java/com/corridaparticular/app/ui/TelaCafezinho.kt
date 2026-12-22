@@ -98,6 +98,6 @@ fun TelaCafezinho(onVoltar: () -> Unit) {
     }
 }
 
-private fun copiar(ctx: Context, rotulo: String, texto: String) {
+internal fun copiar(ctx: Context, rotulo: String, texto: String) {
     ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(rotulo, texto))
 }

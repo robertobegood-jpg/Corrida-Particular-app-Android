@@ -22,14 +22,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import com.corridaparticular.app.agenda.Lembrete
 import com.corridaparticular.app.data.Calculo
-import com.corridaparticular.app.data.Corrida
-import com.corridaparticular.app.data.Endereco
 import com.corridaparticular.app.data.Repo
 import com.corridaparticular.app.net.Localizacao
-import com.corridaparticular.app.share.Compartilhar
-import com.corridaparticular.app.share.TipoDoc
 import com.corridaparticular.app.taximetro.TaxiDados
 import com.corridaparticular.app.taximetro.TaximetroService
 import com.corridaparticular.app.taximetro.TaximetroState
@@ -49,14 +44,18 @@ fun TelaTaximetro(state: AppState) {
     val tarifas by Repo.tarifas.collectAsState()
     when {
         d.ativo -> Tela(
-            titulo = if (d.pausado) "Corrida *pausada*." else if (d.esperando) "Aguardando *passageiro*." else "Em *corrida*.",
+            titulo = if (d.pausado) "Corrida *pausada*." else if (d.esperando) "Em *espera*." else if (d.frete != null) "Em *entrega*." else "Em *corrida*.",
             eyebrow = "01/Taxímetro · " + if (d.bandeira2) "Bandeira 2" else "Bandeira 1",
         ) { Rodando(d) }
-        d.finalizado -> Tela(
-            titulo = "Corrida *finalizada*.",
-            eyebrow = "01/Taxímetro · Recibo",
-            subtitulo = d.clienteNome.ifBlank { null },
-        ) { Resumo(d, state) }
+        d.finalizado -> {
+            val lista by Repo.corridas.collectAsState()
+            val corrida = lista.find { it.id == d.corridaId }
+            if (corrida != null) {
+                TelaPagamento(corrida, "Nova corrida") { TaximetroState.limpar() }
+            } else {
+                LaunchedEffect(d.inicio) { TaximetroState.limpar() }
+            }
+        }
         else -> Tela(
             titulo = "Pronto para *rodar*.",
             eyebrow = "01/Taxímetro",
@@ -143,6 +142,7 @@ private fun Preparar(state: AppState) {
     val c = Oficina.cores
     val tarifas by Repo.tarifas.collectAsState()
     val prep = state.taxiPreparo
+    var frete by remember(prep) { mutableStateOf(prep.frete) }
     var clienteId by remember(prep) { mutableStateOf(prep.clienteId) }
     var nome by remember(prep) { mutableStateOf(prep.nome) }
     var fone by remember(prep) { mutableStateOf(prep.telefone) }
@@ -171,6 +171,7 @@ private fun Preparar(state: AppState) {
                 paradas = prep.paradas,
                 destino = prep.destino,
                 agendadaId = prep.agendadaId,
+                frete = frete,
                 bandeira2 = bandeira2,
                 esperando = comecarEsperando,
             )
@@ -202,18 +203,19 @@ private fun Preparar(state: AppState) {
         }
     }
 
+    TipoServico(frete) { frete = it }
     Secao("Cliente") {
         SeletorCliente(clienteId) { cli ->
             clienteId = cli?.id
             if (cli == null) { nome = ""; fone = "" }
         }
         if (clienteId == null) {
-            CampoTexto("Nome do passageiro (opcional)", nome, { nome = it })
+            CampoTexto("Nome do cliente (opcional)", nome, { nome = it })
             CampoTexto("WhatsApp (opcional)", fone, { fone = it }, teclado = KeyboardType.Phone)
         }
     }
 
-    Secao("Espera do passageiro") {
+    Secao("Espera inicial") {
         LinhaMarcavel(
             texto = "Já estou no local, aguardando",
             marcado = comecarEsperando,
@@ -236,7 +238,7 @@ private fun Preparar(state: AppState) {
     }
 
     BotaoPrimario(
-        "Iniciar corrida",
+        if (frete == null) "Iniciar corrida" else "Iniciar frete",
         onClick = {
             val falta = permissoes.any { ContextCompat.checkSelfPermission(ctx, it) != PackageManager.PERMISSION_GRANTED }
             if (falta) pedir.launch(permissoes) else iniciar()
@@ -308,7 +310,7 @@ private fun Rodando(d: TaxiDados) {
 
     if (confirmarFim) {
         Confirmar(
-            titulo = "Finalizar corrida?",
+            titulo = if (d.frete == null) "Finalizar corrida?" else "Finalizar frete?",
             texto = "Valor atual: ${d.valor.reais()}",
             confirmar = "Finalizar",
             perigo = true,
@@ -327,7 +329,7 @@ private fun PainelEspera(d: TaxiDados) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Hud("Espera do passageiro", modifier = Modifier.weight(1f))
+            Hud("Espera", modifier = Modifier.weight(1f))
             if (cobradoTotal > 0) Hud("+ ${cobradoTotal.reais()}", cor = c.ink)
         }
         if (d.esperando) {
@@ -354,7 +356,7 @@ private fun PainelEspera(d: TaxiDados) {
                 style = Oficina.tipos.bodySm, color = c.muted,
             )
             BotaoSecundario(
-                "Aguardando passageiro",
+                if (d.frete != null) "Aguardando encomenda" else "Aguardando passageiro",
                 { TaximetroState.definirEspera(ctx, true) },
                 Modifier.fillMaxWidth(), habilitado = !d.pausado,
             )
@@ -395,106 +397,4 @@ private fun Trajeto(rotulo: String, texto: String) {
         Hud(rotulo, modifier = Modifier.width(96.dp).padding(top = 3.dp))
         Text(texto, style = Oficina.tipos.bodySm, color = c.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-}
-
-/* ───────────── Resumo ───────────── */
-
-@Composable
-private fun Resumo(d: TaxiDados, state: AppState) {
-    val ctx = LocalContext.current
-    val c = Oficina.cores
-    val agendada = remember(d.inicio) { Repo.corrida(d.agendadaId) }
-    var origem by remember(d.inicio) { mutableStateOf(agendada?.origem ?: d.origem) }
-    var destino by remember(d.inicio) { mutableStateOf(d.destino.takeIf { it.texto.isNotBlank() } ?: agendada?.destino ?: Endereco()) }
-    var obs by remember(d.inicio) { mutableStateOf("") }
-    val tarifasAtual by Repo.tarifas.collectAsState()
-    var salvo by remember(d.inicio) {
-        mutableStateOf(Repo.corrida(d.agendadaId ?: "taxi_${d.inicio}")?.tipo == Corrida.TIPO_TAXIMETRO)
-    }
-    val cobrada = Calculo.valorEspera(tarifasAtual, d.msEsperaCobradaFechada)
-
-    fun montar(): Corrida {
-        val base = agendada ?: Corrida(
-            id = "taxi_${d.inicio}",   // id fixo: salvar de novo atualiza, não duplica
-            clienteId = d.clienteId,
-            clienteNome = d.clienteNome.ifBlank { "Cliente avulso" },
-            telefone = d.telefone,
-        )
-        return base.copy(
-            origem = origem,
-            paradas = d.paradas.ifEmpty { base.paradas },
-            destino = destino,
-            dataHora = d.inicio,
-            distanciaKm = d.km,
-            minutos = d.msTotal / 60_000.0,
-            minutosAtraso = 0.0,
-            minutosParado = d.msParado / 60_000.0,
-            minutosEspera = d.msEsperaTotal / 60_000.0,
-            valorEspera = cobrada,
-            valor = d.valor,
-            bandeira2 = d.bandeira2,
-            status = Corrida.STATUS_CONCLUIDA,
-            tipo = Corrida.TIPO_TAXIMETRO,
-            obs = obs.ifBlank { base.obs },
-        )
-    }
-
-    VisorTaximetro(
-        status = "Corrida finalizada",
-        statusCor = Visor.verde,
-        direita = if (d.bandeira2) "Bandeira 2" else "Bandeira 1",
-        valor = d.valor,
-        apagado = false,
-        indicadores = buildList {
-            add("Distância" to d.km.kmTexto())
-            add("Duração" to minutosTexto(d.msTotal / 60_000.0))
-            add("Parado" to minutosTexto(d.msParado / 60_000.0))
-            if (d.msEsperaTotal > 0) add("Espera" to minutosTexto(d.msEsperaTotal / 60_000.0))
-        },
-        rodape = if (d.msEsperaTotal > 0) {
-            if (cobrada > 0) "Espera cobrada: ${cobrada.reais()} (já incluída)." else "Espera dentro do tempo grátis."
-        } else null,
-    )
-
-    Secao("Trajeto · para o recibo") {
-        CampoEndereco("Origem", origem, { origem = it }, icone = Icons.Filled.TripOrigin)
-        CampoEndereco("Destino", destino, { destino = it }, localAtual = true, icone = Icons.Filled.Flag)
-        CampoTexto("Observação (opcional)", obs, { obs = it })
-    }
-
-    if (salvo) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            PontoStatus(c.verde, tamanho = 6.dp)
-            Spacer(Modifier.width(8.dp))
-            Hud("Salvo no histórico", cor = c.verdeInk)
-        }
-    } else {
-        BotaoPrimario(
-            "Salvar no histórico",
-            {
-                Lembrete.salvar(ctx, montar())
-                salvo = true
-                ctx.toast("Corrida salva no histórico")
-            },
-            Modifier.fillMaxWidth(),
-        )
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BotaoSecundario("Recibo texto", {
-            val corrida = montar()
-            Compartilhar.whatsappTexto(ctx, corrida.telefone, Compartilhar.texto(corrida, TipoDoc.RECIBO))
-        }, Modifier.weight(1f))
-        BotaoSecundario("Recibo PDF", {
-            Compartilhar.whatsappPdf(ctx, montar(), TipoDoc.RECIBO)
-        }, Modifier.weight(1f))
-    }
-    BotaoTexto(
-        if (salvo) "+ Nova corrida" else "Salvar e iniciar nova corrida",
-        {
-            if (!salvo) Lembrete.salvar(ctx, montar())
-            TaximetroState.limpar()
-            state.taxiPreparo = TaxiPreparo()
-        },
-        Modifier.fillMaxWidth(),
-    )
 }

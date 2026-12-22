@@ -115,6 +115,7 @@ internal fun TelaConfig(onVoltar: () -> Unit) {
     var fone by remember { mutableStateOf(cfg.telefone) }
     var veiculo by remember { mutableStateOf(cfg.veiculo) }
     var placa by remember { mutableStateOf(cfg.placa) }
+    var cidadePix by remember { mutableStateOf(cfg.cidadePix) }
     var pix by remember { mutableStateOf(cfg.pix) }
     var chave by remember { mutableStateOf(cfg.chaveTomTom) }
     var lembrete by remember { mutableStateOf(cfg.lembreteMin.toString()) }
@@ -124,7 +125,7 @@ internal fun TelaConfig(onVoltar: () -> Unit) {
         Repo.salvarConfig(
             cfg.copy(
                 nome = nome.trim(), telefone = fone.trim(), veiculo = veiculo.trim(), placa = placa.trim(),
-                pix = pix.trim(), chaveTomTom = chave.trim(),
+                pix = pix.trim(), cidadePix = cidadePix.trim(), chaveTomTom = chave.trim(),
                 lembreteMin = lembrete.trim().toIntOrNull()?.coerceIn(0, 24 * 60) ?: 30,
             )
         )
@@ -146,7 +147,8 @@ internal fun TelaConfig(onVoltar: () -> Unit) {
                 CampoTexto("Veículo", veiculo, { veiculo = it }, Modifier.weight(1.4f))
                 CampoTexto("Placa", placa, { placa = it.uppercase() }, Modifier.weight(1f))
             }
-            CampoTexto("Chave Pix (opcional)", pix, { pix = it })
+            CampoTexto("Sua chave Pix", pix, { pix = it }, ajuda = "Celular com +55 e DDD, CPF, CNPJ, e-mail ou chave aleatória.")
+            CampoTexto("Cidade do recebedor Pix", cidadePix, { cidadePix = it }, ajuda = "Para gerar o QR Code, informe nome, chave e cidade.")
         }
 
         Secao("Rotas e trânsito · TomTom") {

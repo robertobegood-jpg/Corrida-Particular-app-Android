@@ -39,7 +39,9 @@
 - Em **Mais → Configurações**, informe nome, cidade e chave Pix do motorista. Para celular, inclua +55 e DDD.
 - Escolha Pix, dinheiro, débito ou crédito. A gorjeta opcional entra no total do QR Code e do Pix Copia e Cola.
 - Confira o recebimento no banco ou na maquininha antes de confirmar. O app registra o pagamento manualmente.
-- Use **Receber depois** para deixar a cobrança em aberto. Em **Agenda → Histórico**, toque em **⋯ → Receber pagamento**. As pendências ficam fora dos ganhos.
+- Em corridas comuns, agendadas e fretes, **Receber depois** abre a fatura sem dar baixa no pagamento. Envie por WhatsApp em texto ou PDF. A chave Pix cadastrada vai nos dois formatos. Com nome, cidade, chave válida e valor positivo, o texto inclui Pix Copia e Cola e o PDF inclui QR Code.
+- Para reenviar, abra **Agenda → Histórico → ⋯ → Enviar fatura**. Ao receber, escolha **Receber pagamento** e confirme. As pendências ficam fora dos ganhos.
+- Orçamento, confirmação, fatura e recibo usam mensagens curtas no celular e PDFs em A4 com valor em destaque, margens e páginas numeradas.
 - Compartilhe o recibo em texto ou PDF pelo WhatsApp após confirmar ou pelo histórico.
 
 ### Encomendas

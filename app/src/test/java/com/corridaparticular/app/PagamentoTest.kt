@@ -60,6 +60,37 @@ class PagamentoTest {
         }
     }
 
+    @Test fun faturaPendentePorOrigem() {
+        val agendada = Corrida(valor = 25.0)
+        val avulsa = TaxiDados(valor = 25.0)
+        val casos = listOf(agendada.concluir(), avulsa.paraCobranca(Tarifas(), null),
+            avulsa.copy(agendadaId = agendada.id).paraCobranca(Tarifas(), agendada))
+        for (caso in casos) {
+            val pendente = Corrida.fromJson(caso.copy(gorjeta = 3.50).toJson())
+            val texto = Compartilhar.texto(pendente, TipoDoc.FATURA, cfg)
+            listOf("Fatura", "Pagamento pendente", "Total a pagar", "28,50", "3,50", cfg.pix,
+                Pix.cobranca(cfg, 28.50)!!).forEach { assertTrue(it, texto.contains(it)) }
+            listOf("Recibo", "Total recebido", "estimado", Pix.Dev.CHAVE).forEach { assertFalse(texto.contains(it)) }
+            assertTrue(pendente.pendente)
+            assertNull(pendente.pagamento)
+            assertThrows(IllegalArgumentException::class.java) { TipoDoc.RECIBO.validar(pendente) }
+            val paga = pendente.receber(FormaPagamento.PIX, pendente.gorjeta)
+            assertThrows(IllegalArgumentException::class.java) { TipoDoc.FATURA.validar(paga) }
+            val recibo = Compartilhar.texto(paga, TipoDoc.RECIBO, cfg)
+            assertTrue(recibo.contains("Total recebido"))
+            assertFalse(recibo.contains(cfg.pix))
+        }
+    }
+
+    @Test fun faturaSemQr() {
+        val frete = Corrida(frete = Frete("Livros", "Ana"), valor = 50.0).concluir()
+        val texto = Compartilhar.texto(frete, TipoDoc.FATURA, cfg.copy(cidadePix = ""))
+        assertTrue(texto.contains("Fatura de frete"))
+        assertTrue(texto.contains(cfg.pix))
+        assertFalse(texto.contains("Copia e Cola"))
+        assertFalse(Compartilhar.texto(frete, TipoDoc.FATURA, Config()).contains("Pix"))
+    }
+
     @Test fun historicoAntigo() {
         val anterior = Corrida.fromJson(JSONObject().put("valor", 15.0).put("status", "CONCLUIDA"))
         assertEquals(15.0, anterior.total, 0.0)

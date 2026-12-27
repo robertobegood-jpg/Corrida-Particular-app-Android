@@ -8,6 +8,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,11 +37,12 @@ import com.corridaparticular.app.util.toast
 fun TelaAgenda(state: AppState, historicoInicial: Boolean = false) {
     val c = Oficina.cores
     val corridas by Repo.corridas.collectAsState()
-    var historico by remember { mutableStateOf(historicoInicial) }
-    var cobrancaId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    var abrirFatura by rememberSaveable { mutableStateOf(false) }
+    var historico by rememberSaveable { mutableStateOf(historicoInicial) }
+    var cobrancaId by rememberSaveable { mutableStateOf<String?>(null) }
     val cobranca = corridas.find { it.id == cobrancaId }
     if (cobranca != null) {
-        TelaPagamento(cobranca, "Voltar ao histórico") { cobrancaId = null }
+        TelaPagamento(cobranca, "Voltar ao histórico", abrirFatura) { cobrancaId = null }
         return
     }
     val agora = System.currentTimeMillis()
@@ -96,7 +98,8 @@ fun TelaAgenda(state: AppState, historicoInicial: Boolean = false) {
                     }
                 }
                 item(key = corrida.id) {
-                    LinhaCorrida(corrida, state, atrasada = !historico && corrida.dataHora < agora) {
+                    LinhaCorrida(corrida, state, atrasada = !historico && corrida.dataHora < agora) { fatura ->
+                        abrirFatura = fatura
                         historico = true
                         cobrancaId = corrida.id
                     }
@@ -131,7 +134,7 @@ private fun ResumoGanhos(historico: List<Corrida>, agora: Long) {
 }
 
 @Composable
-private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean, cobrar: () -> Unit) {
+private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean, cobrar: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val c = Oficina.cores
     var menu by remember { mutableStateOf(false) }
@@ -181,7 +184,7 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean, c
                         }
                         ItemMenuCorrida("Concluir e receber") {
                             Lembrete.salvar(ctx, corrida.concluir())
-                            cobrar()
+                            cobrar(false)
                         }
                         ItemMenuCorrida("Editar") { state.editarCorrida(corrida) }
                         ItemMenuCorrida("Confirmação por texto") {
@@ -191,7 +194,8 @@ private fun LinhaCorrida(corrida: Corrida, state: AppState, atrasada: Boolean, c
                         ItemMenuCorrida("Cancelar corrida", c.danger) { cancelar = true }
                     } else {
                         if (corrida.pendente) {
-                            ItemMenuCorrida("Receber pagamento") { cobrar() }
+                            ItemMenuCorrida("Enviar fatura") { cobrar(true) }
+                            ItemMenuCorrida("Receber pagamento") { cobrar(false) }
                         } else if (corrida.status == Corrida.STATUS_CONCLUIDA) {
                             ItemMenuCorrida("Recibo por texto") {
                                 Compartilhar.whatsappTexto(ctx, corrida.telefone, Compartilhar.texto(corrida, TipoDoc.RECIBO))

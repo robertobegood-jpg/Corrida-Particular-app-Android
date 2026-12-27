@@ -40,7 +40,12 @@ internal fun lerGorjeta(texto: String): Double? = when {
 }
 
 @Composable
-internal fun TelaPagamento(c: Corrida, sair: String, fechar: () -> Unit) {
+internal fun TelaPagamento(c: Corrida, sair: String, abrirFatura: Boolean = false, fechar: () -> Unit) {
+    var fatura by rememberSaveable(c.id) { mutableStateOf(abrirFatura) }
+    if (fatura && c.pendente) {
+        TelaFatura(c, sair, fechar)
+        return
+    }
     val ctx = LocalContext.current
     val cores = Oficina.cores
     val cfg by Repo.config.collectAsState()
@@ -106,7 +111,14 @@ internal fun TelaPagamento(c: Corrida, sair: String, fechar: () -> Unit) {
                     Text("Confira o depósito no banco antes de confirmar.", style = Oficina.tipos.body, color = cores.ink)
                 }
                 BotaoPrimario("Recebi ${previa.total.reais()}", { confirmar = true }, Modifier.fillMaxWidth(), habilitado = gorjeta != null)
-                BotaoTexto("Receber depois", { salvar(previa); fechar() }, Modifier.fillMaxWidth())
+                BotaoSecundario("Receber depois", {
+                    if (gorjeta == null) {
+                        ctx.toast("Corrija o valor da gorjeta antes de continuar.")
+                    } else {
+                        salvar(previa)
+                        fatura = true
+                    }
+                }, Modifier.fillMaxWidth())
                 if (confirmar) Confirmar("Confirmar recebimento?", "${forma.titulo} · ${previa.total.reais()}",
                     onConfirmar = { confirmar = false; salvar(c.receber(forma, previa.gorjeta)) }, onCancelar = { confirmar = false })
             } else {
@@ -123,11 +135,50 @@ internal fun TelaPagamento(c: Corrida, sair: String, fechar: () -> Unit) {
                 }
                 BotaoPrimario(sair, { salvar(c); fechar() }, Modifier.fillMaxWidth())
             }
-            Secao("Detalhes do recibo") {
+            Secao(if (c.pendente) "Detalhes da fatura" else "Detalhes do recibo") {
                 CampoEndereco("Origem", origem, { origem = it }, icone = Icons.Filled.TripOrigin)
                 CampoEndereco("Destino", destino, { destino = it }, localAtual = true, icone = Icons.Filled.Flag)
                 CampoTexto("Observação (opcional)", obs, { obs = it })
             }
         }
+    }
+}
+
+@Composable
+internal fun TelaFatura(c: Corrida, sair: String, fechar: () -> Unit) {
+    val ctx = LocalContext.current
+    val cfg by Repo.config.collectAsState()
+    val cores = Oficina.cores
+    val codigo = remember(cfg, c.total) { Pix.cobranca(cfg, c.total) }
+    BackHandler { fechar() }
+    Tela(titulo = "Enviar *fatura*.", eyebrow = "${c.servico} · ${c.clienteNome}") {
+        Moldura {
+            Hud("Pagamento pendente", cor = cores.ambarInk)
+            Text(c.total.reais(), style = Oficina.tipos.heading, color = cores.inkStrong)
+            if (c.gorjeta > 0) {
+                Text("${c.servico} ${c.valor.reais()} + gorjeta ${c.gorjeta.reais()}", style = Oficina.tipos.bodySm, color = cores.muted)
+            }
+            Text(c.dataHora.dataHoraTexto(), style = Oficina.tipos.bodySm, color = cores.muted)
+        }
+        Secao("Cobrança pelo WhatsApp") {
+            if (cfg.pix.isBlank()) {
+                Text("A fatura sairá sem Pix. Para incluir a chave, cadastre-a em Mais › Configurações e reabra a fatura pelo histórico.",
+                    style = Oficina.tipos.body, color = cores.ambarInk)
+            } else {
+                Text("Chave Pix: ${cfg.pix}", style = Oficina.tipos.body, color = cores.ink)
+                Text(if (codigo != null) "O texto inclui o Pix Copia e Cola. O PDF inclui o QR Code."
+                    else "A fatura inclui a chave. Para gerar o QR Code, confira o valor, o nome, a cidade e a chave em Mais › Configurações.",
+                    style = Oficina.tipos.bodySm, color = cores.muted)
+            }
+            BotaoPrimario("Fatura por texto", {
+                Compartilhar.whatsappTexto(ctx, c.telefone, Compartilhar.texto(c, TipoDoc.FATURA))
+            }, Modifier.fillMaxWidth())
+            BotaoSecundario("Fatura em PDF", {
+                Compartilhar.whatsappPdf(ctx, c, TipoDoc.FATURA)
+            }, Modifier.fillMaxWidth())
+        }
+        Text("Salvo em Agenda › Histórico. Quando receber, toque em ⋯ › Receber pagamento para confirmar e emitir o recibo.",
+            style = Oficina.tipos.bodySm, color = cores.muted)
+        BotaoTexto(sair, fechar, Modifier.fillMaxWidth())
     }
 }

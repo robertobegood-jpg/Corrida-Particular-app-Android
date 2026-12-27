@@ -113,6 +113,13 @@ class TelasTest {
     @Test fun taximetro_esperando() { DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(esperando = true); fatias("taximetro_esperando", 1500.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
     @Test fun taximetro_pausado() { DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(pausado = true); fatias("taximetro_pausado", 500.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
     @Test fun taximetro_fonte_grande() { fonteGrande(); DadosDeTeste.carregar(); DadosDeTeste.taxiRodando(valor = 1234.56); fatias("taximetro_fonte_grande", 1000.dp) { Celular(Aba.TAXIMETRO) { TelaTaximetro(it) } } }
+    @Test fun fatura() {
+        DadosDeTeste.carregar()
+        DadosDeTeste.taxiFinalizado()
+        val pendente = Repo.corridas.value.single().copy(gorjeta = 5.50)
+        fatias("fatura", 1000.dp) { TelaFatura(pendente, "Nova corrida") {} }
+    }
+
     @Test fun recibo_frete() {
         DadosDeTeste.carregar()
         DadosDeTeste.taxiFinalizado()
